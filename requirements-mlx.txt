@@ -1,0 +1,10 @@
+# Apple Silicon fast path — install into a separate venv:
+#   python3.12 -m venv .venv-mlx
+#   .venv-mlx/bin/pip install -r requirements-mlx.txt
+mlx>=0.22.0
+mlx-audio>=0.2.0
+mlx-tune>=0.6.0
+soundfile>=0.12.1
+numpy>=1.26.0
+datasets>=3.0.0
+safetensors>=0.4.0

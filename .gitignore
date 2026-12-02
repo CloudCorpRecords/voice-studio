@@ -1,0 +1,47 @@
+# Python
+.venv/
+.venv-mlx/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Env / secrets
+.env
+.env.*
+!.env.example
+
+# Node
+apps/web/node_modules/
+apps/web/dist/
+
+# Local runtime data (never publish user voices / generations)
+outputs/*
+!outputs/.gitkeep
+voices/*
+!voices/.gitkeep
+benches/runs/*
+!benches/runs/.gitkeep
+
+# Audio artifacts
+*.wav
+*.mp3
+*.webm
+*.flac
+!benches/scripts/**
+
+# OS / IDE
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# MLX / HF caches (local)
+.cache/
+*.safetensors
+adapters/

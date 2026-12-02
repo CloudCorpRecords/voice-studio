@@ -1,0 +1,9 @@
+{
+  "name": "voice-studio",
+  "private": true,
+  "scripts": {
+    "dev:web": "npm --prefix apps/web run dev",
+    "build:web": "npm --prefix apps/web run build",
+    "start": "PYTHONPATH=. PYTORCH_ENABLE_MPS_FALLBACK=1 .venv/bin/python -m server.main"
+  }
+}
