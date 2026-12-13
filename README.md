@@ -42,6 +42,19 @@ Upstream models (e.g. Qwen3-TTS) have their own licenses — typically Apache-2.
 
 ## Quick start
 
+### Math Creator (simplest)
+
+```bash
+./lab          # setup once
+./lab start    # math API → http://127.0.0.1:8787
+./lab open     # interactive atelier (/studio)
+```
+
+Optional: `./lab lean`, `./lab test`, `./lab doctor`.  
+Same venv powers Cursor MCP. Full voice/TTS still uses the section below.
+
+### Full voice studio
+
 ```bash
 git clone https://github.com/<you>/voice-studio.git
 cd voice-studio

@@ -1,0 +1,101 @@
+name: math-lab
+
+on:
+  push:
+    paths:
+      - "server/math_creator/**"
+      - "server/routers/math_api.py"
+      - "server/math_main.py"
+      - "server/tests/test_math_*.py"
+      - "requirements.txt"
+      - "requirements-math.txt"
+      - "lab"
+      - "scripts/install_elan.sh"
+      - "scripts/setup_math_lab.sh"
+      - "math_lab/lean_lite/**"
+      - ".github/workflows/math-lab.yml"
+  pull_request:
+    paths:
+      - "server/math_creator/**"
+      - "server/routers/math_api.py"
+      - "server/math_main.py"
+      - "server/tests/test_math_*.py"
+      - "requirements.txt"
+      - "requirements-math.txt"
+      - "lab"
+      - "scripts/install_elan.sh"
+      - "scripts/setup_math_lab.sh"
+      - "math_lab/lean_lite/**"
+      - ".github/workflows/math-lab.yml"
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install math lab deps
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "sympy>=1.12.1" "fastapi>=0.115.0" "uvicorn[standard]>=0.32.0" "pydantic>=2.9.0" "pydantic-settings>=2.6.0" "mcp>=1.9.0,<2" "httpx>=0.27.0" "numpy>=1.26.0"
+      - name: Unit tests (math)
+        env:
+          PYTHONPATH: .
+        run: |
+          python -m unittest discover -s server/tests -p 'test_math_*.py' -q
+      - name: Agent eval harness (hold-out)
+        env:
+          PYTHONPATH: .
+        run: |
+          python - <<'PY'
+          from server.math_creator.eval_harness import run_agent_evals
+          result = run_agent_evals({"holdout": True, "try_lake": False})
+          print(result["value"])
+          if not result["ok"]:
+              raise SystemExit(result.get("failures"))
+          print("EVALS_OK", result["passed"], "/", result["total"])
+          PY
+      - name: Lean stub + lean_lite sample smoke
+        env:
+          PYTHONPATH: .
+        run: |
+          python - <<'PY'
+          from server.math_creator.lean_check import run_lean_lite_verify, verify_certificate_external
+          out = verify_certificate_external(
+              left="(x+1)**2", right="x**2+2*x+1", try_lake=False, try_lean_lite=True
+          )
+          assert out["status_agreement"] and out["lean_lint"]["ok"], out
+          lite = run_lean_lite_verify("(x+1)**2", "x**2+2*x+1", try_lake=False)
+          assert lite["ok"] and lite["samples"]["ok"], lite
+          print("LEAN_LITE_SAMPLES_OK", lite["value"])
+          PY
+
+  lean-lite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install sympy (generator)
+        run: python -m pip install "sympy>=1.12.1" "pydantic>=2.9.0" "pydantic-settings>=2.6.0"
+      - name: Install elan
+        run: |
+          bash scripts/install_elan.sh
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Generate lean_lite claim + lake build
+        env:
+          PYTHONPATH: .
+        run: |
+          python - <<'PY'
+          from server.math_creator.lean_check import run_lean_lite_verify
+          out = run_lean_lite_verify("(x+1)**2", "x**2+2*x+1", status="proven", try_lake=True, timeout_s=600)
+          print(out["lake"])
+          if not out["ok"]:
+              raise SystemExit(out)
+          print("LAKE_LITE_OK", out["value"])
+          PY

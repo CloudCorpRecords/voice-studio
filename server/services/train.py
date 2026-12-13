@@ -8,7 +8,7 @@ from pathlib import Path
 from server.backends.mlx_tts import backend as mlx_backend
 from server.config import settings
 from server.services import multiref
-from server.services.audio import probe, report_dict
+from server.services.audio import loudness_normalize_wav, probe, report_dict
 from server.services.coach import MIN_DURATION, TARGET_DURATION
 from server.services import voices as voice_service
 
@@ -33,15 +33,14 @@ def _resolve_adapter_weights(run_dir: Path) -> Path:
 def bake_voice(
     voice_id: str,
     *,
-    max_steps: int = 40,
+    max_steps: int = 20,
     quality: str = "quality",
-    run_lora: bool = True,
+    run_lora: bool = False,
 ) -> dict:
-    """Prepare a voice for human-like talk: fuse multi-refs, warm 1.7B, optional LoRA archive.
+    """Fast bake: fuse multi-refs, normalize, warm MLX. Optional LoRA archive (off-infer).
 
-    LoRA-on-talker still breaks Qwen3 ICL clone generate (even after fuse), so adapters
-    are saved as research artifacts with use_on_infer=False. Clone quality comes from
-    long multi-refs + the quality MLX model.
+    Default skips LoRA — it is unused at infer (breaks ICL) and was the main bake cost.
+    Clone quality comes from long multi-refs + the quality MLX model.
     """
     meta = voice_service.get_voice(voice_id)
     dest = _voice_dir(voice_id)
@@ -55,7 +54,7 @@ def bake_voice(
 
     # Fuse refs into primary ref.wav for backends that take one file
     fused_path = multiref.fuse_refs(dest, max_refs=4)
-    fused_report = probe(fused_path)
+    fused_report = loudness_normalize_wav(fused_path, peak_target=0.70)
     meta["audio"] = report_dict(fused_report)
     meta["ref_count"] = len(refs)
 
@@ -70,13 +69,14 @@ def bake_voice(
         "baked_at": _now(),
         "ref_count": len(refs),
         "fused_duration_s": fused_report.duration_s,
-        "preferred_quality": "quality",
+        "preferred_quality": quality if quality in ("fast", "quality") else "quality",
         "model_id": model_id,
         "tips": tips,
+        "run_lora": bool(run_lora),
         "lora_use_on_infer": False,
         "note": (
-            "Clone talk uses warm MLX + fused multi-refs. "
-            "Talker LoRA is archived only — applying it collapses ICL generate."
+            "Fast bake = fuse + normalize + warm MLX. "
+            "Talker LoRA is opt-in archive only — applying it collapses ICL generate."
         ),
     }
 
@@ -119,24 +119,38 @@ def bake_voice(
 
     bake["human_like_ready"] = len(refs) >= 2 and fused_report.duration_s >= MIN_DURATION
     meta["bake"] = bake
-    meta["preferred_quality"] = "quality"
+    meta["preferred_quality"] = bake["preferred_quality"]
     meta["human_like_ready"] = bake["human_like_ready"]
     meta["updated_at"] = _now()
     (dest / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
-    # Warm the quality model so next Generate/Talk is hot
-    try:
-        mlx_backend.warm(model_id=model_id)
-        bake["warm"] = True
-    except Exception as exc:  # noqa: BLE001
-        bake["warm"] = False
-        bake["warm_error"] = str(exc)
-        meta["bake"] = bake
-        (dest / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    # Keep both mouths hot so Agent (0.6B) and Studio (1.7B) stay snappy
+    warmed: list[str] = []
+    warm_errors: list[str] = []
+    for mid in (settings.mlx_model_fast, settings.mlx_model_quality):
+        try:
+            mlx_backend.warm(model_id=mid)
+            warmed.append(mid)
+        except Exception as exc:  # noqa: BLE001
+            warm_errors.append(f"{mid}: {exc}")
+    bake["warm"] = bool(warmed)
+    bake["warmed_models"] = warmed
+    if warm_errors:
+        bake["warm_error"] = "; ".join(warm_errors)
+    meta["bake"] = bake
+    (dest / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
     return meta
 
 
 # Back-compat name used by router
-def train_voice(voice_id: str, *, max_steps: int = 40, quality: str = "quality") -> dict:
-    return bake_voice(voice_id, max_steps=max_steps, quality=quality, run_lora=True)
+def train_voice(
+    voice_id: str,
+    *,
+    max_steps: int = 20,
+    quality: str = "quality",
+    run_lora: bool = False,
+) -> dict:
+    return bake_voice(
+        voice_id, max_steps=max_steps, quality=quality, run_lora=run_lora
+    )

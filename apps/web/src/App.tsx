@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
   api,
   type Backend,
@@ -7,10 +7,13 @@ import {
   type EngineStatus,
   type SynthResult,
   type Voice,
+  type VoiceCatalog,
+  type VoicePreset,
 } from "./api";
+import { MathPanel } from "./math/MathPanel";
 import "./index.css";
 
-type Tab = "studio" | "voices" | "agent" | "bench";
+type Tab = "studio" | "voices" | "agent" | "math" | "bench";
 type Quality = "quality" | "fast";
 
 function formatTime(s: number) {
@@ -69,7 +72,7 @@ export default function App() {
           <p className="tagline">Coach → multi-ref clone → beat cloud on privacy and Metal speed.</p>
         </div>
         <nav className="nav">
-          {(["studio", "voices", "agent", "bench"] as Tab[]).map((id) => (
+          {(["studio", "voices", "agent", "math", "bench"] as Tab[]).map((id) => (
             <button key={id} className={tab === id ? "active" : ""} onClick={() => setTab(id)}>
               {id}
             </button>
@@ -160,6 +163,17 @@ export default function App() {
           setError={setError}
           setToast={setToast}
           setEngine={setEngine}
+        />
+      ) : null}
+      {tab === "math" ? (
+        <MathPanel
+          voices={voices}
+          defaultVoice={defaultVoice}
+          busy={busy}
+          setBusy={setBusy}
+          setBusyLabel={setBusyLabel}
+          setError={setError}
+          setToast={setToast}
         />
       ) : null}
       {tab === "bench" ? (
@@ -473,6 +487,11 @@ function Studio({
       <section className="panel">
         <h2>Speak</h2>
         <p className="lead">Quality 1.7B by default. Best-of-N scores WER + speaker similarity locally.</p>
+        {voiceId && !voices.find((v) => v.id === voiceId)?.human_like_ready ? (
+          <div className="warn-list">
+            Human-like needs <strong>2× 12–20s</strong> takes → Add multi-ref → Bake for quality.
+          </div>
+        ) : null}
         <div className="field">
           <label>Voice</label>
           <select value={voiceId} onChange={(e) => setVoiceId(e.target.value)}>
@@ -482,6 +501,7 @@ function Studio({
                 {v.name}
                 {v.default ? " (default)" : ""}
                 {v.ref_count ? ` · ${v.ref_count} refs` : ""}
+                {v.human_like_ready ? " · human-like" : ""}
               </option>
             ))}
           </select>
@@ -555,16 +575,17 @@ function Studio({
             disabled={busy || !voiceId}
             onClick={() => {
               setBusy(true);
-              setBusyLabel("Baking voice: fuse multi-refs + warm 1.7B…");
+              setBusyLabel("Fast bake: fuse multi-refs + warm 0.6B & 1.7B…");
               setQuality("quality");
               if (bestOf < 2) setBestOf(2);
               api
-                .trainVoice({ voice_id: voiceId, max_steps: 40, quality: "quality" })
+                .trainVoice({ voice_id: voiceId, quality: "quality", run_lora: false })
                 .then((r) => {
                   const bake = r.voice.bake;
                   const tip = bake?.tips?.[0] ? ` · ${bake.tips[0]}` : "";
+                  const warmN = bake?.warmed_models?.length ?? (bake?.warm ? 1 : 0);
                   setToast(
-                    `Baked · ${bake?.ref_count ?? "?"} refs · fused ${bake?.fused_duration_s?.toFixed?.(0) ?? "?"}s · 1.7B warm${tip}`,
+                    `Baked fast · ${bake?.ref_count ?? "?"} refs · fused ${bake?.fused_duration_s?.toFixed?.(0) ?? "?"}s · ${warmN} models warm${tip}`,
                   );
                   return onCreated();
                 })
@@ -575,7 +596,7 @@ function Studio({
                 });
             }}
           >
-            Bake for quality
+            Bake (fast)
           </button>
         </div>
         {result ? (
@@ -614,21 +635,144 @@ function VoicesPanel({
   onChange: () => Promise<void>;
   setToast: (v: string) => void;
 }) {
+  const [q, setQ] = useState("");
+  const [category, setCategory] = useState("");
+  const [readyOnly, setReadyOnly] = useState(false);
+  const [sort, setSort] = useState<"updated" | "name" | "duration" | "ready">("updated");
+  const [catalog, setCatalog] = useState<VoiceCatalog | null>(null);
+  const [presets, setPresets] = useState<VoicePreset[]>([]);
+  const importRef = useRef<HTMLInputElement | null>(null);
+
+  const loadCatalog = useEffectEvent(() => {
+    api
+      .voiceCatalog({
+        q: q || undefined,
+        category: category || undefined,
+        ready: readyOnly ? true : undefined,
+        sort,
+      })
+      .then((c) => {
+        setCatalog(c);
+        setPresets(c.presets || []);
+      })
+      .catch((e) => setError(String(e)));
+  });
+
+  useEffect(() => {
+    loadCatalog();
+  }, [q, category, readyOnly, sort, voices, loadCatalog]);
+
+  const rows = catalog?.voices ?? voices;
+
   return (
     <section className="panel">
-      <h2>Voice library</h2>
-      <p className="lead">Multi-ref clones fuse clean takes for stabler timbre.</p>
+      <h2>Voice catalogue</h2>
+      <p className="lead">
+        Search, tag, and import clones. Bake fuses multi-refs and warms MLX — no slow unused LoRA.
+      </p>
+      <div className="row catalog-toolbar">
+        <input
+          className="catalog-search"
+          placeholder="Search name, tags, language…"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+        <select value={category} onChange={(e) => setCategory(e.target.value)}>
+          <option value="">All categories</option>
+          {(catalog?.facets.categories || []).map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
+        <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
+          <option value="updated">Newest</option>
+          <option value="name">Name</option>
+          <option value="duration">Longest ref</option>
+          <option value="ready">Human-like first</option>
+        </select>
+        <label className="muted catalog-check">
+          <input type="checkbox" checked={readyOnly} onChange={(e) => setReadyOnly(e.target.checked)} />
+          Human-like only
+        </label>
+      </div>
+      <div className="row" style={{ marginBottom: "0.75rem" }}>
+        <button
+          className="btn secondary"
+          onClick={() =>
+            api
+              .seedVoiceCatalog()
+              .then((r) => {
+                setToast(`Catalogue seeded · ${r.updated.length} updated`);
+                return onChange();
+              })
+              .catch((e) => setError(String(e)))
+          }
+        >
+          Seed categories
+        </button>
+        <button className="btn secondary" onClick={() => importRef.current?.click()}>
+          Import zip
+        </button>
+        <input
+          ref={importRef}
+          type="file"
+          accept=".zip,application/zip"
+          hidden
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (!file) return;
+            api
+              .importVoice(file)
+              .then((v) => {
+                setToast(`Imported ${v.name}`);
+                return onChange();
+              })
+              .catch((err) => setError(String(err)));
+          }}
+        />
+        <span className="muted">
+          {catalog ? `${catalog.count}/${catalog.total}` : rows.length} voices
+          {catalog ? ` · ${catalog.facets.ready} human-like · ${catalog.facets.baked} baked` : ""}
+        </span>
+      </div>
+      {presets.length ? (
+        <div className="preset-row">
+          {presets.map((p) => (
+            <div className="preset-chip" key={p.id} title={p.description}>
+              <strong>{p.name}</strong>
+              <span className="muted">{p.description}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
       <div className="list">
-        {voices.length === 0 ? <p className="muted">No voices yet.</p> : null}
-        {voices.map((v) => (
+        {rows.length === 0 ? <p className="muted">No voices match.</p> : null}
+        {rows.map((v) => (
           <div className="list-item" key={v.id}>
             <div style={{ flex: 1 }}>
               <strong>{v.name}</strong>
               <div className="muted">
                 {v.language}
-                {v.default ? " · default" : ""} · refs {v.ref_count ?? 1}
+                {v.category ? ` · ${v.category}` : ""}
+                {v.default ? " · default" : ""}
+                {v.human_like_ready ? " · human-like" : " · needs 2×12s"}
+                {v.bake ? " · baked" : ""}
+                {" · "}
+                refs {v.ref_count ?? 1}
                 {v.audio ? ` · ${v.audio.duration_s.toFixed(1)}s` : ""}
               </div>
+              {v.description ? <div className="muted">{v.description}</div> : null}
+              {(v.tags || []).length ? (
+                <div className="tag-row">
+                  {v.tags.map((t) => (
+                    <span className="tag" key={t}>
+                      {t}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
               <audio controls src={`/api/voices/${v.id}/audio`} />
             </div>
             <div className="row">
@@ -701,7 +845,7 @@ function AgentPanel({
 
   useEffect(() => {
     api
-      .preload("quality", "mlx")
+      .preload("fast", "mlx")
       .then((r) => {
         setEngine((e) =>
           e
@@ -714,9 +858,6 @@ function AgentPanel({
               }
             : e,
         );
-        if (r && typeof r === "object") {
-          /* preload returns mlx status only */
-        }
       })
       .catch(() => undefined);
     api
@@ -740,7 +881,8 @@ function AgentPanel({
     setAudioUrl(res.audio.url);
     const t =
       `${res.audio.backend} · ${res.audio.latency_s.toFixed(2)}s · RTF ${res.audio.rtf.toFixed(2)}` +
-      (res.audio.ttfa_s != null ? ` · TTFA ${res.audio.ttfa_s.toFixed(2)}s` : "");
+      (res.audio.ttfa_s != null ? ` · TTFA ${res.audio.ttfa_s.toFixed(2)}s` : "") +
+      (res.audio.streamed_sentences != null ? ` · ${res.audio.streamed_sentences} sent` : "");
     setTiming(t);
     setToast(`Reply ready · ${t}`);
   }
@@ -749,12 +891,12 @@ function AgentPanel({
     if (!underkeelOk) return setError("Start Underkeel serve first");
     if (!voiceId) return setError("Pick a cloned voice");
     setBusy(true);
-      setBusyLabel("Underkeel thinking → warm MLX 1.7B…");
+    setBusyLabel("Streaming brain → first sentence on warm MLX 0.6B…");
     try {
       const res = await api.agentTurn({
         message,
         voice: voiceId,
-        quality: "quality",
+        quality: "fast",
         backend: "mlx",
         llm_model: llmModel || undefined,
       });
@@ -783,11 +925,11 @@ function AgentPanel({
       stream.getTracks().forEach((t) => t.stop());
       const blob = new Blob(chunksRef.current, { type: "audio/webm" });
       setBusy(true);
-      setBusyLabel("Mic → Whisper → Underkeel → warm MLX 1.7B…");
+      setBusyLabel("Mic → Whisper → streamed brain → warm MLX 0.6B…");
       api
         .agentVoiceTurn(blob, {
           voice: voiceId,
-          quality: "quality",
+          quality: "fast",
           backend: "mlx",
           llm_model: llmModel || undefined,
         })
@@ -816,11 +958,16 @@ function AgentPanel({
     <section className="panel">
       <h2>Voice agent</h2>
       <p className="lead">
-        Brain = Underkeel chat model · Mouth = your clone (warm MLX 1.7B). Pair any OpenAI-compatible LLM via
-        model id below; apps can also hit <code>/v1/audio/speech</code>.
+        Brain = Underkeel (streamed) · Mouth = warm MLX 0.6B. First sentence speaks ASAP; Studio stays on 1.7B for
+        quality. Apps can hit <code>/v1/audio/speech</code>.
       </p>
       {!underkeelOk ? (
         <div className="warn-list">Underkeel offline — run the release binary on :11434 / :11435.</div>
+      ) : null}
+      {voiceId && !voices.find((v) => v.id === voiceId)?.human_like_ready ? (
+        <div className="warn-list">
+          Selected voice is not human-like ready — record <strong>2× 12–20s</strong> takes in Studio, then Bake.
+        </div>
       ) : null}
       <div className="field">
         <label>Voice (mouth)</label>

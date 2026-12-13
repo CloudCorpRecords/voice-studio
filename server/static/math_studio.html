@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Math Creator · Local Atelier</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Fraunces:opsz,wght@9..144,500;9..144,650&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --foam: #eef7f4;
+        --mist: #9cb6b0;
+        --lime: #b8f06e;
+        --line: rgba(238, 247, 244, 0.12);
+        --font-display: "Fraunces", Georgia, serif;
+        --font-body: "DM Sans", sans-serif;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: var(--font-body);
+        color: var(--foam);
+        background:
+          radial-gradient(900px 420px at 10% -10%, rgba(184, 240, 110, 0.16), transparent 55%),
+          radial-gradient(700px 380px at 100% 0%, rgba(255, 106, 69, 0.1), transparent 48%),
+          linear-gradient(165deg, #040f14 0%, #0a222b 42%, #061218 100%);
+      }
+      main {
+        width: min(960px, calc(100% - 2rem));
+        margin: 0 auto;
+        padding: 2rem 0 3.5rem;
+      }
+      .kicker {
+        color: var(--lime);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        font-size: 0.72rem;
+        margin: 0 0 0.4rem;
+      }
+      h1 {
+        font-family: var(--font-display);
+        font-size: clamp(2rem, 4vw, 2.8rem);
+        letter-spacing: -0.03em;
+        margin: 0;
+      }
+      .lead {
+        color: var(--mist);
+        max-width: 48ch;
+        margin: 0.6rem 0 1.1rem;
+      }
+      .chips, .seeds, .taste {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        margin-bottom: 1rem;
+      }
+      .taste .taste-card {
+        flex: 1 1 12rem;
+        border: 1px solid var(--line);
+        border-radius: 0.85rem;
+        padding: 0.55rem 0.7rem;
+        background: rgba(0, 0, 0, 0.2);
+        font-size: 0.8rem;
+        color: var(--mist);
+      }
+      .taste .taste-card strong {
+        display: block;
+        color: var(--foam);
+        margin-bottom: 0.2rem;
+        font-weight: 500;
+      }
+      .vault-tools {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        margin: 0.5rem 0 0.75rem;
+        align-items: end;
+      }
+      .vault-tools label { flex: 1 1 10rem; }
+      .chip, .seed {
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 0.35rem 0.7rem;
+        font-size: 0.84rem;
+        color: var(--mist);
+        background: transparent;
+        cursor: pointer;
+      }
+      .chip.on, .seed:hover {
+        color: var(--foam);
+        border-color: rgba(184, 240, 110, 0.55);
+        background: rgba(184, 240, 110, 0.12);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 0.75rem;
+      }
+      .panel {
+        margin-top: 1rem;
+        border: 1px solid var(--line);
+        border-radius: 1.15rem;
+        padding: 1rem 1.05rem 1.15rem;
+        background: rgba(0, 0, 0, 0.22);
+      }
+      .panel h2 {
+        font-family: var(--font-display);
+        font-size: 1.25rem;
+        margin: 0 0 0.45rem;
+      }
+      .fields {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.7rem;
+      }
+      label {
+        display: flex;
+        flex-direction: column;
+        gap: 0.3rem;
+        font-size: 0.86rem;
+        color: var(--mist);
+      }
+      input, select {
+        border: 1px solid var(--line);
+        border-radius: 0.7rem;
+        padding: 0.55rem 0.7rem;
+        background: rgba(0, 0, 0, 0.28);
+        color: var(--foam);
+        font: inherit;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        margin-top: 0.9rem;
+      }
+      button.btn, a.btn {
+        appearance: none;
+        border: 0;
+        border-radius: 999px;
+        padding: 0.65rem 1rem;
+        background: var(--lime);
+        color: #08140c;
+        font-weight: 600;
+        text-decoration: none;
+        cursor: pointer;
+        font: inherit;
+      }
+      button.secondary, a.secondary {
+        background: transparent;
+        color: var(--foam);
+        border: 1px solid var(--line);
+      }
+      button:disabled { opacity: 0.55; cursor: wait; }
+      .beat { min-height: 1.3em; color: var(--lime); margin: 0.75rem 0 0; }
+      .card {
+        border: 1px solid var(--line);
+        border-radius: 1rem;
+        padding: 0.9rem 1rem;
+        background: rgba(0, 0, 0, 0.2);
+      }
+      .card h3 {
+        font-family: var(--font-display);
+        margin: 0 0 0.25rem;
+        font-size: 1.05rem;
+      }
+      .stat {
+        font-family: var(--font-display);
+        font-size: 2rem;
+        margin: 0.15rem 0;
+      }
+      .muted { color: var(--mist); font-size: 0.9rem; }
+      .vault {
+        display: flex;
+        gap: 0.5rem;
+        overflow-x: auto;
+        margin-top: 0.75rem;
+        padding-bottom: 0.2rem;
+      }
+      .seal {
+        flex: 0 0 auto;
+        min-width: 7.2rem;
+        text-align: left;
+        border: 1px solid rgba(184, 240, 110, 0.28);
+        border-radius: 0.85rem;
+        padding: 0.55rem 0.7rem;
+        background: rgba(0, 0, 0, 0.22);
+        color: var(--foam);
+        cursor: pointer;
+      }
+      .duel {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.65rem;
+        margin-top: 0.85rem;
+      }
+      .duel button {
+        text-align: left;
+        min-height: 7.5rem;
+        border: 1px solid var(--line);
+        border-radius: 1rem;
+        padding: 0.8rem 0.9rem;
+        background: rgba(0, 0, 0, 0.24);
+        color: var(--foam);
+        display: flex;
+        flex-direction: column;
+        gap: 0.4rem;
+        cursor: pointer;
+      }
+      .duel button.picked {
+        border-color: rgba(184, 240, 110, 0.75);
+        background: rgba(184, 240, 110, 0.12);
+      }
+      pre {
+        margin: 0.7rem 0 0;
+        padding: 0.75rem;
+        border-radius: 0.8rem;
+        border: 1px solid var(--line);
+        background: rgba(0, 0, 0, 0.35);
+        overflow: auto;
+        max-height: 180px;
+        font-size: 0.75rem;
+        white-space: pre-wrap;
+      }
+      @media (max-width: 720px) {
+        .grid, .fields, .duel { grid-template-columns: 1fr; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="kicker">Local atelier · no account · yours forever</p>
+      <h1>Math Creator</h1>
+      <p class="lead">
+        Discover, seal, and taste-test research math on this machine. Nothing to subscribe to —
+        certificates stay in <code>math_lab/</code>.
+      </p>
+      <div class="chips" id="chips"></div>
+      <div class="grid" id="stats"></div>
+
+      <section class="panel">
+        <h2>Atelier ritual</h2>
+        <p class="muted">Click a journey to load · double-click (or ⌥/Alt-click) to run it sealed.</p>
+        <div class="seeds" id="seeds"></div>
+        <div class="fields">
+          <label>Seed expression<input id="expr" value="(x+1)**2" /></label>
+          <label>Topic<input id="query" value="expand square" /></label>
+          <label>
+            Abstraction
+            <select id="abstraction">
+              <option>soft</option>
+              <option selected>hard</option>
+              <option>medium</option>
+              <option>extreme</option>
+            </select>
+          </label>
+          <label>Claim right (fallback)<input id="right" value="x**2+2*x+1" /></label>
+        </div>
+        <div class="row">
+          <button class="btn" id="begin" type="button">Begin discovery</button>
+          <button class="btn secondary" id="refresh" type="button">Refresh vault</button>
+          <button class="btn secondary" id="exportSeals" type="button">Export seals</button>
+          <button class="btn secondary" id="exportTaste" type="button">Export taste</button>
+          <a class="btn secondary" href="/api/math/playbook">Playbook</a>
+        </div>
+        <p class="beat" id="beat" aria-live="polite"></p>
+        <div id="seal"></div>
+        <div id="duel"></div>
+      </section>
+
+      <section class="panel">
+        <h2>Vault</h2>
+        <p class="muted">Search and open seals kept on this Mac</p>
+        <div class="vault-tools">
+          <label>Filter<input id="vaultQ" placeholder="id, claim, status…" /></label>
+          <label>
+            Status
+            <select id="vaultStatus">
+              <option value="">all</option>
+              <option>proven</option>
+              <option>likely</option>
+              <option>refuted</option>
+              <option>unknown</option>
+            </select>
+          </label>
+          <button class="btn secondary" id="vaultSearch" type="button">Search</button>
+        </div>
+        <div class="vault" id="vault"></div>
+        <p class="muted" style="margin-top:1rem">Recent taste</p>
+        <div class="taste" id="taste"></div>
+        <pre id="detail">Loading…</pre>
+      </section>
+    </main>
+    <script>
+      const FALLBACK_JOURNEYS = [
+        { id: "square", expr: "(x+1)**2", query: "expand square", right: "x**2+2*x+1", label: "Square", abstraction: "soft" },
+        { id: "difference", expr: "(x-1)*(x+1)", query: "difference of squares", right: "x**2-1", label: "Difference", abstraction: "soft" },
+        { id: "trig1", expr: "sin(x)**2+cos(x)**2", query: "pythagoras", right: "1", label: "Trig 1", abstraction: "medium" },
+        { id: "cube", expr: "x**3-1", query: "factor cube", right: "(x-1)*(x**2+x+1)", label: "Cube", abstraction: "hard" },
+      ];
+
+      const el = (id) => document.getElementById(id);
+
+      function chip(text, on) {
+        const span = document.createElement("span");
+        span.className = "chip" + (on ? " on" : "");
+        span.textContent = text;
+        return span;
+      }
+
+      function renderVault(rows) {
+        const vault = el("vault");
+        vault.innerHTML = "";
+        (rows || []).slice(0, 12).forEach((c) => {
+          const b = document.createElement("button");
+          b.className = "seal";
+          b.type = "button";
+          const claim = (c.claim_left || "") + (c.claim_right ? " ≅ " + c.claim_right : "");
+          b.innerHTML =
+            `<strong>${escapeHtml(c.status || "?")}</strong>` +
+            `<div class="muted">${escapeHtml(c.id || "")}</div>` +
+            (claim ? `<div class="muted">${escapeHtml(claim).slice(0, 72)}</div>` : "");
+          b.onclick = () => openSeal(c.id);
+          vault.appendChild(b);
+        });
+        if (!rows || !rows.length) {
+          vault.innerHTML = `<p class="muted">No seals match.</p>`;
+        }
+      }
+
+      function renderTaste(prefs) {
+        const root = el("taste");
+        root.innerHTML = "";
+        (prefs || []).slice(0, 4).forEach((p) => {
+          const div = document.createElement("div");
+          div.className = "taste-card";
+          div.innerHTML =
+            `<strong>${escapeHtml((p.chosen || "").slice(0, 90) || "—")}</strong>` +
+            `<span>over ${(escapeHtml((p.rejected || "").slice(0, 60)) || "—")}</span>`;
+          root.appendChild(div);
+        });
+        if (!prefs || !prefs.length) {
+          root.innerHTML = `<p class="muted">No duels yet — pick a brief after Begin.</p>`;
+        }
+      }
+
+      function loadJourney(s) {
+        el("expr").value = s.expr;
+        el("query").value = s.query;
+        el("right").value = s.right || "";
+        if (s.abstraction) el("abstraction").value = s.abstraction;
+      }
+
+      async function runJourneyChip(s) {
+        const beginBtn = el("begin");
+        beginBtn.disabled = true;
+        loadJourney(s);
+        try {
+          el("beat").textContent = "Running journey " + (s.label || s.id || "") + "…";
+          const trip = await fetch("/api/math/journey", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              journey_id: s.id || s.label || "square",
+              invent_count: 4,
+              lean_lite: true,
+            }),
+          }).then((r) => r.json());
+          if (!trip.ok && trip.detail) throw new Error(trip.detail);
+          const cert = trip.certificate;
+          if (cert) renderSeal(cert);
+          el("beat").textContent =
+            "Journey " +
+            ((trip.journey && trip.journey.label) || s.label) +
+            " · " +
+            ((trip.value && trip.value.status) || "done");
+          await loadStudio();
+        } catch (err) {
+          el("beat").textContent = String(err.message || err);
+        } finally {
+          beginBtn.disabled = false;
+        }
+      }
+
+      function wireJourneys(journeys) {
+        const seeds = el("seeds");
+        seeds.innerHTML = "";
+        (journeys || FALLBACK_JOURNEYS).forEach((s) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "seed";
+          b.textContent = s.label;
+          b.title = "Click to load · double-click or ⌥-click to run";
+          b.onclick = (ev) => {
+            if (ev.altKey) {
+              void runJourneyChip(s);
+              return;
+            }
+            loadJourney(s);
+          };
+          b.ondblclick = (ev) => {
+            ev.preventDefault();
+            void runJourneyChip(s);
+          };
+          seeds.appendChild(b);
+        });
+      }
+
+      async function loadStudio() {
+        const data = await fetch("/api/math/studio").then((r) => r.json());
+        const chips = el("chips");
+        chips.innerHTML = "";
+        chips.appendChild(chip("v" + (data.version || "?"), true));
+        chips.appendChild(
+          chip(data.underkeel?.ok ? "brain online" : "brain offline", !!data.underkeel?.ok)
+        );
+        chips.appendChild(
+          chip(data.lean?.available ? "lean ready" : "lean optional", !!data.lean?.available)
+        );
+        chips.appendChild(chip((data.journeys || []).length + " journeys", true));
+
+        el("stats").innerHTML = [
+          ["Seals", data.certificates ?? 0, "certificates"],
+          ["Taste", data.preferences ?? 0, "preference pairs"],
+          ["Sessions", data.sessions ?? 0, "research threads"],
+        ]
+          .map(
+            ([t, v, n]) =>
+              `<article class="card"><h3>${t}</h3><p class="stat">${v}</p><p class="muted">${n}</p></article>`
+          )
+          .join("");
+
+        wireJourneys(data.journeys);
+        renderVault(data.recent_certificates || []);
+        renderTaste(data.recent_preferences || []);
+
+        el("detail").textContent = JSON.stringify(
+          {
+            lab_db: data.lab_db,
+            exports: data.exports,
+            recent_sessions: (data.recent_sessions || []).slice(0, 4),
+          },
+          null,
+          2
+        );
+        return data;
+      }
+
+      async function searchVault() {
+        const q = el("vaultQ").value.trim();
+        const status = el("vaultStatus").value;
+        const params = new URLSearchParams({ limit: "24" });
+        if (q) params.set("q", q);
+        if (status) params.set("status", status);
+        el("beat").textContent = "Searching vault…";
+        const data = await fetch("/api/math/certificates?" + params).then((r) => r.json());
+        renderVault(data.certificates || []);
+        el("beat").textContent = (data.count ?? 0) + " seals";
+      }
+
+      async function openSeal(id) {
+        el("beat").textContent = "Opening seal " + id + "…";
+        const cert = await fetch("/api/math/certificates/" + encodeURIComponent(id)).then((r) =>
+          r.json()
+        );
+        renderSeal(cert);
+        el("beat").textContent = "Seal " + id + " open";
+      }
+
+      function applyRitual(left, right, query) {
+        if (left) el("expr").value = left;
+        if (right) el("right").value = right;
+        if (query) el("query").value = query;
+      }
+
+      function renderSeal(cert) {
+        const box = el("seal");
+        const left = cert.claim_left || cert.left || "";
+        const right = cert.claim_right || cert.right || "";
+        box.innerHTML = `
+          <article class="card" style="margin-top:0.85rem">
+            <h3>Certificate · ${escapeHtml(cert.status || "sealed")}</h3>
+            <p class="muted">${escapeHtml(left)} ≅ ${escapeHtml(right)}</p>
+            <p class="muted">id ${escapeHtml(cert.id || "—")}</p>
+            ${cert.lean_stub ? `<pre>${escapeHtml(cert.lean_stub)}</pre>` : ""}
+            <div class="row">
+              <button class="btn secondary" type="button" id="replaySeal">Replay into ritual</button>
+              <button class="btn secondary" type="button" id="keepJson">Keep JSON</button>
+              <button class="btn secondary" type="button" id="keepLean">Keep Lean</button>
+            </div>
+          </article>`;
+        el("replaySeal").onclick = () => {
+          applyRitual(left, right, "replay " + (cert.id || ""));
+          el("beat").textContent = "Ritual loaded from seal — press Begin or ⌘/Ctrl+Enter";
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        };
+        el("keepJson").onclick = () => download(cert.id + ".json", JSON.stringify(cert, null, 2), "application/json");
+        el("keepLean").onclick = () =>
+          download(
+            (cert.id || "claim") + ".lean",
+            cert.lean_stub || "-- empty stub\n",
+            "text/plain"
+          );
+      }
+
+      function escapeHtml(s) {
+        return String(s)
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;");
+      }
+
+      function download(name, body, type) {
+        const blob = new Blob([body], { type });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = name;
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+
+      function renderDuel(chosen, rejected, prompt) {
+        const root = el("duel");
+        root.innerHTML = `
+          <p class="muted" style="margin:0.9rem 0 0">Which brief should train your taste?</p>
+          <div class="duel">
+            <button type="button" data-side="a"><span class="muted">Proven tone</span><span>${escapeHtml(chosen)}</span></button>
+            <button type="button" data-side="b"><span class="muted">Weaker draft</span><span>${escapeHtml(rejected)}</span></button>
+          </div>`;
+        root.querySelectorAll("button").forEach((btn) => {
+          btn.onclick = async () => {
+            const side = btn.dataset.side;
+            const pick = side === "a" ? chosen : rejected;
+            const other = side === "a" ? rejected : chosen;
+            root.querySelectorAll("button").forEach((b) => b.classList.remove("picked"));
+            btn.classList.add("picked");
+            el("beat").textContent = "Saving taste…";
+            await fetch("/api/math/preferences", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({
+                chosen: pick,
+                rejected: other,
+                prompt,
+                source: "studio_duel",
+              }),
+            }).then((r) => r.json());
+            el("beat").textContent = "Taste saved locally — Underkeel pack refreshed";
+            await loadStudio();
+          };
+        });
+      }
+
+      async function begin() {
+        const beginBtn = el("begin");
+        beginBtn.disabled = true;
+        const expr = el("expr").value.trim();
+        const query = el("query").value.trim();
+        const abstraction = el("abstraction").value;
+        const rightFallback = el("right").value.trim();
+        try {
+          el("beat").textContent = "Discovering…";
+          const loopRes = await fetch("/api/math/discover/loop", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ expr, query, abstraction, invent_count: 6 }),
+          });
+          const loop = await loopRes.json();
+          if (!loopRes.ok) throw new Error(loop.detail || "discover failed");
+
+          const verified = loop.verified || [];
+          const proven = verified.find((v) => v.status === "proven");
+          const right = proven?.right || rightFallback;
+
+          el("beat").textContent = "Sealing certificate…";
+          const cert = await fetch("/api/math/certificate", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ left: expr, right, session_id: loop.session_id }),
+          }).then((r) => r.json());
+          renderSeal(cert);
+
+          el("beat").textContent = "Checking Lean lite…";
+          await fetch("/api/math/certificate/verify", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ cert_id: cert.id, try_lake: false, try_lean_lite: true }),
+          });
+
+          el("beat").textContent = "Composing briefs…";
+          const pref = await fetch("/api/math/discover/preference", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ expr, query, abstraction, persist: true, export: true }),
+          }).then((r) => r.json());
+          const chosen = pref.pair?.chosen?.text || pref.speakable_chosen || "";
+          const rejected = pref.pair?.rejected?.text || pref.speakable_rejected || "";
+          renderDuel(chosen, rejected, query || expr);
+          el("beat").textContent = "Ready — pick the brief you prefer";
+          await loadStudio();
+        } catch (err) {
+          el("beat").textContent = String(err.message || err);
+        } finally {
+          beginBtn.disabled = false;
+        }
+      }
+
+      wireJourneys(FALLBACK_JOURNEYS);
+
+      el("begin").onclick = () => begin();
+      el("refresh").onclick = () => loadStudio();
+      el("vaultSearch").onclick = () => searchVault();
+      el("vaultQ").addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          searchVault();
+        }
+      });
+      el("exportSeals").onclick = async () => {
+        el("beat").textContent = "Exporting seals…";
+        const out = await fetch("/api/math/certificates/export", { method: "POST" }).then((r) =>
+          r.json()
+        );
+        el("beat").textContent =
+          "Exported " + (out.count ?? "?") + " seals → " + (out.path || "certificates.jsonl");
+        await loadStudio();
+      };
+      el("exportTaste").onclick = async () => {
+        el("beat").textContent = "Exporting taste pack…";
+        const out = await fetch("/api/math/preferences/export", { method: "POST" }).then((r) =>
+          r.json()
+        );
+        el("beat").textContent =
+          "Exported " +
+          (out.count ?? "?") +
+          " pairs → " +
+          (out.underkeel_path || out.path || "preferences.jsonl");
+        await loadStudio();
+      };
+      document.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) {
+          ev.preventDefault();
+          begin();
+        }
+        if (ev.key === "/" && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
+          const tag = (ev.target && ev.target.tagName) || "";
+          if (tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT") {
+            ev.preventDefault();
+            el("vaultQ").focus();
+          }
+        }
+      });
+      loadStudio().catch((err) => {
+        el("detail").textContent = String(err);
+      });
+    </script>
+  </body>
+</html>

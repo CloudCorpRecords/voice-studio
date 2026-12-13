@@ -89,6 +89,18 @@ def probe(path: Path) -> AudioReport:
     )
 
 
+def loudness_normalize_wav(path: Path, *, peak_target: float = 0.70) -> AudioReport:
+    """Peak-normalize a WAV toward ~-3 dBFS without introducing clipping."""
+    audio, sr = sf.read(str(path), dtype="float32", always_2d=False)
+    samples = np.asarray(audio, dtype=np.float32).reshape(-1)
+    peak = float(np.max(np.abs(samples))) if len(samples) else 0.0
+    if peak > 1e-6:
+        gain = min(peak_target / peak, 4.0)
+        samples = np.clip(samples * gain, -0.99, 0.99)
+        sf.write(str(path), samples, int(sr))
+    return probe(path)
+
+
 def report_dict(report: AudioReport) -> dict:
     return {
         "duration_s": report.duration_s,

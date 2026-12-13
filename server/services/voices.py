@@ -10,6 +10,7 @@ from typing import Any
 
 from server.config import settings
 from server.services.audio import convert_to_ref_wav, probe, report_dict
+from server.services.coach import MIN_DURATION
 from server.services import multiref
 
 
@@ -21,12 +22,33 @@ def _voice_dir(voice_id: str) -> Path:
     return settings.voices_dir / voice_id
 
 
+def compute_human_like_ready(meta: dict[str, Any]) -> bool:
+    bake = meta.get("bake") or {}
+    refs = int(meta.get("ref_count") or bake.get("ref_count") or 0)
+    fused = float(
+        bake.get("fused_duration_s")
+        or (meta.get("audio") or {}).get("duration_s")
+        or 0.0
+    )
+    if "human_like_ready" in meta and meta["human_like_ready"] is not None:
+        return bool(meta["human_like_ready"])
+    if "human_like_ready" in bake and bake["human_like_ready"] is not None:
+        return bool(bake["human_like_ready"])
+    return refs >= 2 and fused >= MIN_DURATION
+
+
+def _enrich(meta: dict[str, Any]) -> dict[str, Any]:
+    out = dict(meta)
+    out["human_like_ready"] = compute_human_like_ready(meta)
+    return out
+
+
 def list_voices() -> list[dict[str, Any]]:
     voices: list[dict[str, Any]] = []
     for path in sorted(settings.voices_dir.iterdir()):
         meta = path / "meta.json"
         if path.is_dir() and meta.exists():
-            voices.append(json.loads(meta.read_text()))
+            voices.append(_enrich(json.loads(meta.read_text())))
     return voices
 
 
@@ -34,7 +56,7 @@ def get_voice(voice_id: str) -> dict[str, Any]:
     meta_path = _voice_dir(voice_id) / "meta.json"
     if not meta_path.exists():
         raise KeyError(voice_id)
-    return json.loads(meta_path.read_text())
+    return _enrich(json.loads(meta_path.read_text()))
 
 
 def create_voice(
@@ -68,6 +90,7 @@ def create_voice(
         "ref_text": ref_text.strip(),
         "audio": report_dict(report),
         "ref_count": len(multiref.list_ref_files(dest)),
+        "human_like_ready": False,
     }
     (dest / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     if make_default:
@@ -77,8 +100,12 @@ def create_voice(
 
 
 def update_voice(voice_id: str, **fields: Any) -> dict[str, Any]:
-    meta = get_voice(voice_id)
-    allowed = {"name", "language", "tags", "ref_text"}
+    # Read raw meta so we persist without enrichment-only keys unless provided.
+    meta_path = _voice_dir(voice_id) / "meta.json"
+    if not meta_path.exists():
+        raise KeyError(voice_id)
+    meta = json.loads(meta_path.read_text())
+    allowed = {"name", "language", "tags", "ref_text", "category", "description"}
     for key, value in fields.items():
         if key in allowed and value is not None:
             meta[key] = value
@@ -88,8 +115,8 @@ def update_voice(voice_id: str, **fields: Any) -> dict[str, Any]:
         (dest / "ref.txt").write_text(str(fields["ref_text"]).strip() + "\n", encoding="utf-8")
         # transcript change invalidates any on-disk prompt cache marker
         meta["prompt_cache_epoch"] = _now()
-    (dest / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
-    return meta
+    meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    return _enrich(meta)
 
 
 def delete_voice(voice_id: str) -> None:
@@ -149,8 +176,9 @@ def export_voice_zip(voice_id: str, out_path: Path) -> Path:
     if not dest.exists():
         raise KeyError(voice_id)
     with zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED) as zf:
-        for file in dest.iterdir():
-            zf.write(file, arcname=f"{voice_id}/{file.name}")
+        for path in sorted(dest.rglob("*")):
+            if path.is_file():
+                zf.write(path, arcname=f"{voice_id}/{path.relative_to(dest).as_posix()}")
     return out_path
 
 
@@ -177,6 +205,7 @@ def import_voice_zip(zip_path: Path) -> dict[str, Any]:
         meta["id"] = voice_id
         meta["default"] = False
         meta["updated_at"] = _now()
+        meta["human_like_ready"] = compute_human_like_ready(meta)
         (dest / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
         shutil.rmtree(tmp, ignore_errors=True)
-        return meta
+        return _enrich(meta)

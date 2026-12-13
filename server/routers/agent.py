@@ -8,9 +8,9 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
 from server.config import settings
+from server.services import agent_talk
 from server.services import underkeel_client
 from server.services import whisper_asr
-from server.services import synth as synth_service
 from server.services import voices as voice_service
 from server.services.audio import convert_to_ref_wav
 
@@ -20,11 +20,15 @@ router = APIRouter(prefix="/api/agent", tags=["agent"])
 class AgentTurnRequest(BaseModel):
     message: str
     voice: str | None = None
-    quality: str = "quality"
+    quality: str = "fast"
     backend: str = "mlx"
     llm_model: str | None = Field(
         default=None,
         description="Underkeel / OpenAI-compatible chat model id (brain)",
+    )
+    rewrite_speech: bool = Field(
+        default=True,
+        description="Rewrite sentences after the first for spoken naturalness",
     )
     system: str = Field(
         default=(
@@ -36,7 +40,7 @@ class AgentTurnRequest(BaseModel):
 
 @router.post("/turn")
 async def agent_turn(body: AgentTurnRequest):
-    """Offline voice-agent loop: LLM brain (Underkeel) → local TTS mouth."""
+    """Stream LLM → first-sentence TTS ASAP → stitch remaining sentences."""
     if not body.message.strip():
         raise HTTPException(400, "message required")
     voice = body.voice
@@ -47,27 +51,30 @@ async def agent_turn(body: AgentTurnRequest):
         voice = default["id"]
     llm_model = body.llm_model or settings.underkeel_model
     try:
-        reply = await underkeel_client.chat(
-            body.message.strip(),
+        result = await agent_talk.streamed_voice_reply(
+            message=body.message.strip(),
+            voice_id=voice,
+            backend_name=body.backend,
+            quality=body.quality or "fast",
+            llm_model=llm_model,
             system=body.system,
-            model=llm_model,
+            rewrite_speech=body.rewrite_speech,
         )
     except underkeel_client.UnderkeelError as exc:
         raise HTTPException(503, str(exc)) from exc
-    audio = await synth_service.synthesize_voice(
-        text=reply,
-        voice_id=voice,
-        backend_name=body.backend,
-        quality=body.quality,
-    )
+    except KeyError:
+        raise HTTPException(404, "voice not found") from None
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(500, str(exc)) from exc
     return {
         "user": body.message,
-        "reply": reply,
-        "audio": audio,
+        "reply": result["reply"],
+        "audio": result["audio"],
         "voice_id": voice,
         "llm_model": llm_model,
         "brain": settings.underkeel_url,
         "mouth": body.backend,
+        "streamed": True,
     }
 
 
@@ -75,11 +82,11 @@ async def agent_turn(body: AgentTurnRequest):
 async def agent_voice_turn(
     audio: UploadFile = File(...),
     voice: str = Form(""),
-    quality: str = Form("quality"),
+    quality: str = Form("fast"),
     backend: str = Form("mlx"),
     llm_model: str = Form(""),
 ):
-    """Mic → ASR → Underkeel → TTS. Full offline agent hop."""
+    """Mic → ASR → streamed Underkeel → TTS. Full offline agent hop."""
     suffix = Path(audio.filename or "turn.webm").suffix or ".webm"
     raw = await audio.read()
     with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
@@ -95,7 +102,7 @@ async def agent_voice_turn(
             AgentTurnRequest(
                 message=user_text,
                 voice=voice or None,
-                quality=quality,
+                quality=quality or "fast",
                 backend=backend or "mlx",
                 llm_model=llm_model or None,
             )

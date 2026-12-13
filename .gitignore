@@ -27,6 +27,19 @@ voices/*
 !voices/.gitkeep
 benches/runs/*
 !benches/runs/.gitkeep
+math_lab/*
+!math_lab/.gitkeep
+!math_lab/lean/
+!math_lab/lean/**
+!math_lab/lean_lite/
+!math_lab/lean_lite/**
+math_lab/**/.lake/
+math_lab/.pydeps/
+math_lab/.venv/
+math_lab/lab.sqlite3
+math_lab/lab.sqlite3-*
+math_lab/certs/
+math_lab/exports/
 
 # Audio artifacts
 *.wav

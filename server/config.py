@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     voices_dir: Path = ROOT / "voices"
     outputs_dir: Path = ROOT / "outputs"
     benches_dir: Path = ROOT / "benches"
+    math_lab_dir: Path = ROOT / "math_lab"
     underkeel_url: str = "http://127.0.0.1:11434"
     underkeel_model: str = "qwen3:0.6b"
     qwen_model: str = "Qwen/Qwen3-TTS-12Hz-1.7B-Base"
@@ -37,5 +38,8 @@ settings = Settings()
 settings.voices_dir.mkdir(parents=True, exist_ok=True)
 settings.outputs_dir.mkdir(parents=True, exist_ok=True)
 settings.benches_dir.mkdir(parents=True, exist_ok=True)
+settings.math_lab_dir.mkdir(parents=True, exist_ok=True)
 (settings.benches_dir / "scripts").mkdir(parents=True, exist_ok=True)
 (settings.benches_dir / "runs").mkdir(parents=True, exist_ok=True)
+(settings.math_lab_dir / "certs").mkdir(parents=True, exist_ok=True)
+(settings.math_lab_dir / "exports").mkdir(parents=True, exist_ok=True)

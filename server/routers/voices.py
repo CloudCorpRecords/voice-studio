@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from server.config import settings
+from server.services import catalog as catalog_service
 from server.services import voices as voice_service
 from server.services import whisper_asr
 from server.services.audio import convert_to_ref_wav, report_dict
@@ -23,11 +24,56 @@ class VoiceUpdate(BaseModel):
     language: str | None = None
     tags: list[str] | None = None
     ref_text: str | None = None
+    category: str | None = None
+    description: str | None = None
 
 
 @router.get("")
-def list_voices():
+def list_voices(
+    q: str | None = None,
+    tag: str | None = None,
+    category: str | None = None,
+    ready: bool | None = None,
+    baked: bool | None = None,
+    sort: str = "updated",
+):
+    if any(v is not None for v in (q, tag, category, ready, baked)) or sort != "updated":
+        return catalog_service.catalog_voices(
+            q=q, tag=tag, category=category, ready=ready, baked=baked, sort=sort
+        )
     return {"voices": voice_service.list_voices()}
+
+
+@router.get("/catalog")
+def voice_catalog(
+    q: str | None = None,
+    tag: str | None = None,
+    category: str | None = None,
+    ready: bool | None = None,
+    baked: bool | None = None,
+    sort: str = "updated",
+):
+    return catalog_service.catalog_voices(
+        q=q, tag=tag, category=category, ready=ready, baked=baked, sort=sort
+    )
+
+
+@router.get("/catalog/presets")
+def voice_presets():
+    return {"presets": catalog_service.preset_templates()}
+
+
+@router.post("/catalog/seed")
+def seed_voice_catalog():
+    return catalog_service.seed_catalog_metadata()
+
+
+@router.post("/{voice_id}/preset/{preset_id}")
+def apply_voice_preset(voice_id: str, preset_id: str):
+    try:
+        return catalog_service.apply_preset_to_voice(voice_id, preset_id)
+    except KeyError as exc:
+        raise HTTPException(404, "voice or preset not found") from exc
 
 
 @router.get("/coach/script")

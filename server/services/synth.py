@@ -51,10 +51,7 @@ def _voice_adapter_path(meta: dict) -> Path | None:
 
 
 def _human_like_ready(meta: dict) -> bool:
-    bake = meta.get("bake") or {}
-    refs = int(meta.get("ref_count") or bake.get("ref_count") or 0)
-    fused = float((meta.get("audio") or {}).get("duration_s") or bake.get("fused_duration_s") or 0.0)
-    return refs >= 2 and fused >= 12.0
+    return voice_service.compute_human_like_ready(meta)
 
 
 async def synthesize_voice(

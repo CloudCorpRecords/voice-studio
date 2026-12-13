@@ -209,6 +209,8 @@ class MlxTTSBackend(TTSBackend):
                     "out_path": str(out_path),
                     "language": language,
                     "adapter_path": adapter,
+                    "stream": True,
+                    "streaming_interval": 0.25,
                 },
                 timeout=settings.mlx_infer_timeout_s,
             )
@@ -230,10 +232,7 @@ class MlxTTSBackend(TTSBackend):
     def train(self, payload: dict) -> dict:
         with self._lock:
             data = self._rpc("train", payload, timeout=settings.mlx_train_timeout_s)
-            # Training drops cache inside worker; mark cold until next warm/infer
-            self._warm = False
-            self._loaded_model = None
-            self._loaded_adapter = None
+            # Worker keeps ICL cache warm (LoRA unused at infer) — don't mark cold.
             return data
 
 

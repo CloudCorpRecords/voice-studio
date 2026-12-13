@@ -1,0 +1,207 @@
+#!/usr/bin/env bash
+# Voice Studio Math Creator — one command for humans.
+#   ./lab             setup (idempotent) + tips
+#   ./lab start       run API in background (use --fg for foreground)
+#   ./lab restart     stop then start in background
+#   ./lab stop        stop API on :8787 (clean exit)
+#   ./lab doctor      health check
+#   ./lab open        open playbook in browser
+#   ./lab lean        elan + lean_lite lake build
+#   ./lab test        unit tests + hold-out evals
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+cd "$ROOT"
+
+CMD="${1:-setup}"
+VENV="$ROOT/math_lab/.venv"
+PY="$VENV/bin/python"
+PORT="${VOICE_STUDIO_PORT:-8787}"
+export PYTHONPATH="$ROOT"
+export PATH="${HOME}/.elan/bin:${PATH}"
+
+setup() {
+  bash "$ROOT/scripts/setup_math_lab.sh"
+}
+
+need_venv() {
+  if [[ ! -x "$PY" ]]; then
+    echo "No lab venv yet — running setup…"
+    setup
+  fi
+}
+
+api_up() {
+  curl -sf -m 2 "http://127.0.0.1:${PORT}/health" >/dev/null 2>&1
+}
+
+listening_pid() {
+  lsof -tiTCP:"$PORT" -sTCP:LISTEN 2>/dev/null || true
+}
+
+stop_api() {
+  local pid
+  pid="$(listening_pid)"
+  if [[ -z "${pid}" ]]; then
+    echo "API not running on :${PORT}"
+    return 0
+  fi
+  # SIGTERM → exit 143 on the old process; that's expected, not a crash.
+  kill -TERM "$pid" 2>/dev/null || true
+  for _ in 1 2 3 4 5; do
+    if ! kill -0 "$pid" 2>/dev/null; then
+      echo "Stopped API (was pid $pid)"
+      return 0
+    fi
+    sleep 0.2
+  done
+  kill -KILL "$pid" 2>/dev/null || true
+  echo "Force-stopped API (was pid $pid)"
+}
+
+want_fg() {
+  # Foreground only when explicitly requested.
+  [[ "${VOICE_STUDIO_FG:-}" == "1" ]] && return 0
+  for arg in "$@"; do
+    [[ "$arg" == "--fg" || "$arg" == "-f" ]] && return 0
+  done
+  return 1
+}
+
+start_api() {
+  need_venv
+  local fg=0
+  if want_fg "$@"; then fg=1; fi
+  if api_up; then
+    local ver
+    ver="$(curl -sf -m 2 "http://127.0.0.1:${PORT}/health" | "$PY" -c 'import sys,json; print(json.load(sys.stdin).get("version","?"))' 2>/dev/null || echo "?")"
+    echo "Already running → http://127.0.0.1:${PORT}  (v${ver})"
+    echo "Use ./lab restart to reload code."
+    return 0
+  fi
+  # Port held by a non-healthy process — free it quietly.
+  local pid
+  pid="$(listening_pid)"
+  if [[ -n "${pid}" ]]; then
+    kill -TERM "$pid" 2>/dev/null || true
+    sleep 0.5
+  fi
+  mkdir -p "$ROOT/math_lab"
+  local log="$ROOT/math_lab/api.log"
+  if [[ "$fg" -eq 1 ]]; then
+    echo "Math Creator API → http://127.0.0.1:${PORT}  (Ctrl-C to stop)"
+    echo "Playbook: http://127.0.0.1:${PORT}/api/math/playbook"
+    exec "$PY" -m server.math_main
+  fi
+  nohup "$PY" -m server.math_main >>"$log" 2>&1 &
+  local new_pid=$!
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+    if api_up; then
+      local ver
+      ver="$(curl -sf -m 2 "http://127.0.0.1:${PORT}/health" | "$PY" -c 'import sys,json; print(json.load(sys.stdin).get("version","?"))' 2>/dev/null || echo "?")"
+      echo "Math Creator API → http://127.0.0.1:${PORT}  (v${ver}, pid ${new_pid})"
+      echo "Playbook: http://127.0.0.1:${PORT}/api/math/playbook"
+      echo "Log: $log"
+      return 0
+    fi
+    sleep 0.25
+  done
+  echo "API failed to become healthy — see $log" >&2
+  return 1
+}
+
+case "$CMD" in
+  setup|install)
+    setup
+    ;;
+  start|serve|api)
+    shift || true
+    start_api "$@"
+    ;;
+  restart)
+    shift || true
+    stop_api
+    sleep 0.3
+    start_api "$@"
+    ;;
+  stop)
+    stop_api
+    ;;
+  doctor|status|check)
+    need_venv
+    echo "python: $PY"
+    "$PY" - <<'PY'
+import importlib
+from pathlib import Path
+mods = ["fastapi", "sympy", "mcp", "soundfile", "numpy"]
+for m in mods:
+    try:
+        importlib.import_module(m)
+        print(f"  ok  {m}")
+    except Exception as exc:
+        print(f"  FAIL {m}: {exc}")
+from server.math_creator.lab_store import db_path, ensure_db, preference_list, certificate_list
+from server.math_creator.lean_check import lean_toolchain_available
+from server.math_creator.agent_tools import tool_names
+ensure_db()
+print("lab_db", db_path())
+print("tools", len(tool_names()))
+print("certs", len(certificate_list(limit=50)))
+print("prefs", len(preference_list(limit=50)))
+print("lean", lean_toolchain_available())
+mcp = Path(".cursor/mcp.json")
+print("mcp.json", "ok" if mcp.is_file() else "MISSING")
+PY
+    if api_up; then
+      VER="$(curl -sf -m 2 "http://127.0.0.1:${PORT}/health" | "$PY" -c 'import sys,json; print(json.load(sys.stdin).get("version"))')"
+      echo "api: UP (v$VER)"
+    else
+      echo "api: down  →  ./lab start"
+    fi
+    ;;
+  open|playbook)
+    need_venv
+    if ! api_up; then
+      echo "API down — starting in background…"
+      # shellcheck disable=SC2028
+      nohup "$PY" -m server.math_main >/tmp/voice-studio-math.log 2>&1 &
+      for _ in 1 2 3 4 5 6 7 8 9 10; do
+        if api_up; then break; fi
+        sleep 0.3
+      done
+    fi
+    URL="http://127.0.0.1:${PORT}/studio"
+    if command -v open >/dev/null 2>&1; then
+      open "$URL"
+    elif command -v xdg-open >/dev/null 2>&1; then
+      xdg-open "$URL"
+    else
+      echo "$URL"
+    fi
+    echo "Opened $URL"
+    ;;
+  lean)
+    need_venv
+    bash "$ROOT/scripts/install_elan.sh"
+    (cd "$ROOT/math_lab/lean_lite" && lake build)
+    echo "lean_lite build ok"
+    ;;
+  test|evals)
+    need_venv
+    "$PY" -m unittest discover -s server/tests -p 'test_math_*.py' -q
+    "$PY" - <<'PY'
+from server.math_creator.eval_harness import run_agent_evals
+r = run_agent_evals({"holdout": True, "try_lake": False})
+print(r["value"])
+raise SystemExit(0 if r["ok"] else 1)
+PY
+    ;;
+  help|-h|--help)
+    sed -n '2,10p' "$0"
+    echo "Tips: ./lab start --fg for foreground; logs at math_lab/api.log"
+    ;;
+  *)
+    echo "Unknown command: $CMD"
+    echo "Try: ./lab | ./lab start | ./lab restart | ./lab stop | ./lab open | ./lab doctor | ./lab lean | ./lab test"
+    exit 1
+    ;;
+esac

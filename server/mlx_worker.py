@@ -145,7 +145,7 @@ def cmd_infer(args: dict) -> dict:
     model, load_s = _load_clone_model(model_id, adapter_path)
 
     stream = bool(args.get("stream", True))
-    streaming_interval = float(args.get("streaming_interval") or 0.4)
+    streaming_interval = float(args.get("streaming_interval") or 0.25)
     t0 = time.perf_counter()
     ttfa = None
     chunks: list = []
@@ -277,8 +277,7 @@ def cmd_train(args: dict) -> dict:
         "adapter_weights": str(adapter_weights if adapter_weights.exists() else output_dir),
     }
     (output_dir / "voice_studio_train.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
-    # Drop stale warm models so next infer picks up new LoRA
-    _drop_model(model_id=model_id)
+    # LoRA is not applied at infer (ICL) — keep warm ICL models in cache for speed.
     return {"ok": True, **meta}
 
 
